@@ -17,7 +17,6 @@ interface ScanTabProps {
   pantry: PantryData;
   settings: LocalSettings;
   isConfigured: boolean;
-  onOpenKitchenSetup: () => void;
   onSaveScanResult: (draft: ScanResultDraft) => Promise<void>;
 }
 
@@ -26,7 +25,6 @@ export function ScanTab({
   pantry,
   settings,
   isConfigured,
-  onOpenKitchenSetup,
   onSaveScanResult,
 }: ScanTabProps) {
   const [zone, setZone] = useState(profile.storageZones[0] || "Freezer 1");
@@ -106,19 +104,6 @@ export function ScanTab({
 
   return (
     <div className="space-y-4">
-      {!isConfigured && (
-        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
-          <p className="font-semibold">Gemini & GitHub setup required</p>
-          <button
-            type="button"
-            onClick={onOpenKitchenSetup}
-            className="mt-2 rounded-xl bg-[#1b4332] px-3.5 py-2 text-xs font-semibold text-white"
-          >
-            Configure in Kitchen Tab
-          </button>
-        </div>
-      )}
-
       <section className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-black/5">
         <h2 className="text-base font-bold text-stone-900">1. Choose Storage Zone</h2>
         <div className="mt-2.5 flex flex-wrap gap-2">

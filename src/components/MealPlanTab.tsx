@@ -17,7 +17,6 @@ interface MealPlanTabProps {
   mealPlan: MealPlanData;
   isConfigured: boolean;
   busy: boolean;
-  onOpenKitchenSetup: () => void;
   onGenerateWeek: (nights: number, extraRequest: string) => Promise<void>;
   onSwapMeal: (mealId: string, note: string) => Promise<void>;
   onToggleThawed: (mealId: string) => void;
@@ -31,7 +30,6 @@ export function MealPlanTab({
   mealPlan,
   isConfigured,
   busy,
-  onOpenKitchenSetup,
   onGenerateWeek,
   onSwapMeal,
   onToggleThawed,
@@ -50,22 +48,6 @@ export function MealPlanTab({
 
   return (
     <div className="space-y-4">
-      {!isConfigured && (
-        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
-          <p className="font-semibold">Connect your phone to start</p>
-          <p className="mt-1 text-amber-900">
-            Add your GitHub token and Gemini API key in the Kitchen tab (or scan your pairing QR).
-          </p>
-          <button
-            type="button"
-            onClick={onOpenKitchenSetup}
-            className="mt-3 rounded-xl bg-[#1b4332] px-4 py-2 text-sm font-semibold text-white"
-          >
-            Open Kitchen Setup
-          </button>
-        </div>
-      )}
-
       <div className="flex gap-2 rounded-2xl bg-white p-1.5 shadow-sm ring-1 ring-black/5">
         <button
           type="button"

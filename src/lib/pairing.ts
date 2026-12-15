@@ -19,9 +19,11 @@ export function encodePairingHash(settings: LocalSettings): string {
   return `#${PAIR_PREFIX}${b64}`;
 }
 
-export function decodePairingHash(hash: string): LocalSettings | null {
-  if (!hash) return null;
-  const clean = hash.startsWith("#") ? hash.slice(1) : hash;
+export function decodePairingHash(hashOrUrl: string): LocalSettings | null {
+  if (!hashOrUrl) return null;
+  const trimmed = hashOrUrl.trim();
+  const hashIdx = trimmed.indexOf("#");
+  const clean = hashIdx >= 0 ? trimmed.slice(hashIdx + 1) : trimmed;
   if (!clean.startsWith(PAIR_PREFIX)) return null;
   const b64url = clean.slice(PAIR_PREFIX.length);
   const padLen = (4 - (b64url.length % 4)) % 4;

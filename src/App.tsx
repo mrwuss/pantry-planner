@@ -110,9 +110,17 @@ export default function App() {
 
   const [syncState, setSyncState] = useState<SyncState>("setup");
   const [bannerError, setBannerError] = useState("");
+  const [pairBanner, setPairBanner] = useState(() =>
+    decodePairingHash(window.location.hash) ? "Phone paired from setup link. Syncing household data..." : ""
+  );
   const [busyMealAction, setBusyMealAction] = useState(false);
 
   const isConfigured = Boolean(settings.githubToken.trim() && settings.geminiApiKey.trim());
+
+  const openKitchenSetup = useCallback(() => {
+    setActiveTab("kitchen");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
 
   useEffect(() => {
     localStorage.setItem(
@@ -155,6 +163,30 @@ export default function App() {
     // Run on mount / token change only
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings.githubToken]);
+
+  const applyPairingUrl = useCallback(
+    (hashOrUrl: string): boolean => {
+      const paired = decodePairingHash(hashOrUrl);
+      if (!paired) return false;
+      setSettings(paired);
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(paired));
+      setPairBanner(`Paired with ${paired.githubOwner}/${paired.githubRepo}. Syncing...`);
+      setTimeout(() => setPairBanner(""), 5000);
+      void handleSyncNow(paired);
+      return true;
+    },
+    [handleSyncNow]
+  );
+
+  useEffect(() => {
+    const onHashChange = () => {
+      if (applyPairingUrl(window.location.hash)) {
+        window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      }
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, [applyPairingUrl]);
 
   function saveSettings(next: LocalSettings) {
     setSettings(next);
@@ -494,7 +526,13 @@ export default function App() {
           </div>
           <button
             type="button"
-            onClick={() => handleSyncNow()}
+            onClick={() => {
+              if (syncState === "setup" || !isConfigured) {
+                openKitchenSetup();
+              } else {
+                void handleSyncNow();
+              }
+            }}
             className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${syncBadge.cls}`}
           >
             <RefreshCw className={`h-3 w-3 ${syncState === "syncing" ? "animate-spin" : ""}`} />
@@ -504,6 +542,26 @@ export default function App() {
       </header>
 
       <main className="mx-auto max-w-xl px-3.5 py-4">
+        {pairBanner && (
+          <div className="mb-3 rounded-2xl border border-emerald-300 bg-emerald-50 p-3 text-xs font-semibold text-emerald-950">
+            {pairBanner}
+          </div>
+        )}
+        {!isConfigured && activeTab !== "kitchen" && (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950">
+            <div>
+              <p className="font-bold">Setup needed to scan &amp; sync</p>
+              <p className="text-amber-900">Add your GitHub token &amp; Gemini key, or paste a pairing link.</p>
+            </div>
+            <button
+              type="button"
+              onClick={openKitchenSetup}
+              className="shrink-0 rounded-xl bg-[#1b4332] px-3.5 py-2 font-bold text-white"
+            >
+              Open Setup
+            </button>
+          </div>
+        )}
         {bannerError && (
           <div className="mb-3 rounded-2xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-900">
             {bannerError}
@@ -516,7 +574,6 @@ export default function App() {
             mealPlan={mealPlan}
             isConfigured={isConfigured}
             busy={busyMealAction}
-            onOpenKitchenSetup={() => setActiveTab("kitchen")}
             onGenerateWeek={handleGenerateWeek}
             onSwapMeal={handleSwapMeal}
             onToggleThawed={(mealId) => {
@@ -553,7 +610,6 @@ export default function App() {
             pantry={pantry}
             settings={settings}
             isConfigured={isConfigured}
-            onOpenKitchenSetup={() => setActiveTab("kitchen")}
             onSaveScanResult={handleSaveScanResult}
           />
         )}
@@ -625,9 +681,11 @@ export default function App() {
           <KitchenTab
             profile={profile}
             settings={settings}
+            isConfigured={isConfigured}
             onSaveProfile={persistProfile}
             onSaveSettings={saveSettings}
             onSyncNow={() => handleSyncNow()}
+            onApplyPairingUrl={applyPairingUrl}
           />
         )}
       </main>

@@ -10,20 +10,25 @@ import { KitchenProfile, LocalSettings } from "../types/models";
 interface KitchenTabProps {
   profile: KitchenProfile;
   settings: LocalSettings;
+  isConfigured: boolean;
   onSaveProfile: (next: KitchenProfile) => Promise<void>;
   onSaveSettings: (next: LocalSettings) => void;
   onSyncNow: () => Promise<void>;
+  onApplyPairingUrl: (hashOrUrl: string) => boolean;
 }
 
 export function KitchenTab({
   profile,
   settings,
+  isConfigured,
   onSaveProfile,
   onSaveSettings,
   onSyncNow,
+  onApplyPairingUrl,
 }: KitchenTabProps) {
   const [draftProfile, setDraftProfile] = useState<KitchenProfile>(profile);
   const [draftSettings, setDraftSettings] = useState<LocalSettings>(settings);
+  const [pairingInput, setPairingInput] = useState("");
   const [newExclusion, setNewExclusion] = useState("");
   const [newCookedOnly, setNewCookedOnly] = useState("");
   const [newZone, setNewZone] = useState("");
@@ -84,9 +89,8 @@ export function KitchenTab({
     }
   }
 
-  return (
-    <div className="space-y-4">
-      <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-black/5">
+  const knowledgeSection = (
+    <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-black/5">
         <div>
           <h2 className="text-base font-bold text-stone-900">Kitchen Knowledge (Synced)</h2>
           <p className="text-xs text-stone-500">
@@ -319,13 +323,69 @@ export function KitchenTab({
           Save & Sync Knowledge
         </button>
       </section>
+  );
 
-      <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-black/5">
-        <div>
-          <h2 className="text-base font-bold text-stone-900">Connection & Pairing (This Phone)</h2>
-          <p className="text-xs text-stone-500">
-            Stored only in this browser. Never pushed to GitHub.
-          </p>
+  const connectionSection = (
+      <section
+        className={`space-y-3 rounded-2xl bg-white p-4 shadow-sm ${
+          !isConfigured ? "ring-2 ring-amber-400" : "ring-1 ring-black/5"
+        }`}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold text-stone-900">Connection & Pairing (This Phone)</h2>
+            <p className="text-xs text-stone-500">
+              Stored only in this browser. Never pushed to GitHub.
+            </p>
+          </div>
+          <div className="flex gap-1.5 text-[11px] font-bold">
+            <span
+              className={`rounded-full px-2 py-0.5 ${
+                draftSettings.githubToken.trim()
+                  ? "bg-emerald-100 text-emerald-900"
+                  : "bg-amber-100 text-amber-900"
+              }`}
+            >
+              GitHub: {draftSettings.githubToken.trim() ? "OK" : "Missing"}
+            </span>
+            <span
+              className={`rounded-full px-2 py-0.5 ${
+                draftSettings.geminiApiKey.trim()
+                  ? "bg-emerald-100 text-emerald-900"
+                  : "bg-amber-100 text-amber-900"
+              }`}
+            >
+              Gemini: {draftSettings.geminiApiKey.trim() ? "OK" : "Missing"}
+            </span>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-stone-200 bg-stone-50 p-3 text-xs">
+          <p className="font-semibold text-stone-800">Quick Connect via Pairing Link</p>
+          <div className="mt-1.5 flex gap-2">
+            <input
+              type="text"
+              value={pairingInput}
+              onChange={(e) => setPairingInput(e.target.value)}
+              placeholder="Paste pairing link or #pair=... here"
+              className="min-w-0 flex-1 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 font-mono text-xs"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                setErrorMsg("");
+                if (onApplyPairingUrl(pairingInput)) {
+                  setPairingInput("");
+                  setStatusMsg("Pairing link applied and syncing.");
+                } else {
+                  setErrorMsg("Invalid pairing link. Paste the full URL or #pair=... text.");
+                }
+              }}
+              className="rounded-lg bg-[#1b4332] px-3 py-1.5 font-bold text-white"
+            >
+              Apply
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-2 text-xs">
@@ -469,6 +529,21 @@ export function KitchenTab({
           </p>
         )}
       </section>
+  );
+
+  return (
+    <div className="space-y-4">
+      {!isConfigured ? (
+        <>
+          {connectionSection}
+          {knowledgeSection}
+        </>
+      ) : (
+        <>
+          {knowledgeSection}
+          {connectionSection}
+        </>
+      )}
 
       {showPairModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">

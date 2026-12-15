@@ -1,4 +1,4 @@
-const CACHE_NAME = "pantry-planner-shell-v1";
+const CACHE_NAME = "pantry-planner-shell-v2";
 const SHELL_URLS = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon.svg"];
 
 self.addEventListener("install", (event) => {

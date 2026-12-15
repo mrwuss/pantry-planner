@@ -13,6 +13,7 @@ describe("pairing hash encode/decode", () => {
     const hash = encodePairingHash(input);
     expect(hash.startsWith("#pair=")).toBe(true);
     expect(decodePairingHash(hash)).toEqual(input);
+    expect(decodePairingHash(`https://mrwuss.github.io/pantry-planner/${hash}`)).toEqual(input);
     expect(decodePairingHash("#other=123")).toBeNull();
   });
 });
