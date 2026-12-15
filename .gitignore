@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+.env.*
+.local-*
+local-phone-setup.html
+*.local
+.DS_Store
+Thumbs.db
