@@ -10,6 +10,7 @@ import {
   ScanResultDraft,
   StockLevel,
 } from "../types/models";
+import { formatKitchenKnowledgeForLlm } from "./knowledge";
 import { isPotentialBlend, normalizeBlendKey, validateMealAgainstProfile } from "./safety";
 
 export interface CompressedPhoto {
@@ -154,10 +155,8 @@ export async function scanKitchenPhotos(
 
   const prompt = `You are scanning kitchen storage photos for a personal household pantry tracker.
 Storage zone being photographed: "${zone}".
-Household dietary restrictions (for flagging seasoning blends/sauces/mixes that might hide banned ingredients):
-- Banned: ${profile.hardExclusions.join(", ")}
-- Cooked-only: ${profile.cookedOnly.join(", ")}
-- Household context: ${profile.householdNotes}
+
+${formatKitchenKnowledgeForLlm(profile, "scan")}
 
 Existing items already logged in "${zone}" (match matchedExistingId when the photo clearly shows the same item so we update rather than duplicate):
 ${JSON.stringify(existingInZone)}
@@ -312,25 +311,15 @@ function buildMealPrompt(
 
   return `Create a ${nights}-night dinner meal plan for a two-person household.
 
-STRICT NON-NEGOTIABLE RULES:
-1. Cooking method: STRICTLY slow-cooker / Crock-Pot recipes ONLY. Every dinner must cook in a slow cooker.
-2. Servings: ${profile.defaultServings} servings per meal (dinner for two plus leftovers).
-3. HARD EXCLUSIONS — NEVER include in any ingredient, spice blend, broth, or step:
-   ${profile.hardExclusions.join(", ")}
-   (Also no shallots, no French onion soup mix, no garlic-and-herb blends containing rosemary, and no cloves/allspice/nutmeg/potpourri-style spices.)
-4. COOKED-ONLY RULES — Only include when fully cooked inside the slow cooker (NEVER raw or as raw garnish):
-   ${profile.cookedOnly.join(", ")}
-5. Meat & Freezer Rotation:
-   - Prefer freezer meat already in inventory when available (${profile.preferFreezerMeat ? "YES" : "NO"}).
-   - Vary protein cuts and flavor profiles across all ${nights} nights (do not repeat the same protein cut or sauce profile back-to-back).
-   - Never suggest sausage if ground pork is used; keep ground pork as seasoned un-cased ground pork or pork dishes without fennel/sage sausage flavor unless requested.
-   - Set needsThaw=true and a helpful thawReminder (e.g., "Move from Freezer 1 to fridge the night before") whenever meat is pulled from a freezer zone.
-6. Pantry Matching:
-   - Check the pantry inventory below. When an ingredient is already in the pantry (in enough quantity), set haveOnHand=true and include its exact fromPantryItemId.
-   - When an ingredient must be bought for Friday Walmart pickup, set haveOnHand=false and give a clean, Walmart-Sparky-friendly name & quantity (e.g., name="baby gold potatoes", amount="1.5 lb", sparkyNote="Great Value fine").
-7. Household Notes:
-   ${profile.householdNotes}
-${extraRequest ? `\n8. Specific Request for this week: ${extraRequest}\n` : ""}
+${formatKitchenKnowledgeForLlm(profile, "plan")}
+
+PLANNING & PANTRY MATCHING RULES:
+1. Every dinner must strictly follow the Household Kitchen Knowledge rules above (zero excluded ingredients or hidden derivatives, cooked-only items strictly cooked inside the slow cooker).
+2. Freezer Thaw Tracking: Set needsThaw=true and provide a clear thawReminder (e.g., "Move from Freezer 1 to fridge the night before") whenever meat is pulled from a freezer zone.
+3. Pantry Matching:
+   - Check the pantry inventory below. When an ingredient is already on hand in enough quantity, set haveOnHand=true and include its exact fromPantryItemId.
+   - When an ingredient must be bought for Friday pickup, set haveOnHand=false and give a clean, store-friendly name & quantity (e.g., name="baby gold potatoes", amount="1.5 lb", sparkyNote="Great Value fine").
+${extraRequest ? `4. Specific Request for this week: ${extraRequest}\n` : ""}
 Recent meals cooked (avoid repeating right away):
 ${recent.length ? recent.join("; ") : "None yet."}
 
@@ -410,15 +399,14 @@ async function guardAndRepairMeals(
 
   if (flagged.length === 0) return meals;
 
-  const repairPrompt = `Some generated recipes violated the household's strict safety rules:
+  const repairPrompt = `Some generated recipes violated the household's safety rules:
 ${flagged
   .map((f) => `- "${f.meal.title}": ${f.check.violations.join("; ")}`)
   .join("\n")}
 
-Hard exclusions: ${profile.hardExclusions.join(", ")}
-Cooked-only (never raw): ${profile.cookedOnly.join(", ")}
+${formatKitchenKnowledgeForLlm(profile, "plan")}
 
-Rewrite ONLY the flagged recipes so they have ZERO excluded ingredients and ZERO raw tomato/garlic usage while remaining strictly slow-cooker ${profile.defaultServings}-serving meals. Keep the non-flagged recipes intact. Return the complete JSON object {"meals": [...]} with all ${meals.length} meals in the same schema.`;
+Rewrite ONLY the flagged recipes so they have ZERO excluded ingredients (including hidden forms) and ZERO raw uses of cooked-only ingredients while remaining strictly ${profile.cookingStyle} ${profile.defaultServings}-serving meals. Keep the non-flagged recipes intact. Return the complete JSON object {"meals": [...]} with all ${meals.length} meals in the same schema.`;
 
   const repaired = await callGeminiJson<GeminiMealPlanResponse>(
     settings,

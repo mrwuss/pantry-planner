@@ -1,26 +1,17 @@
 import { GroceryCategory, KitchenProfile, PlannedMeal } from "../types/models";
+import { getExpandedExclusionVariants } from "./knowledge";
 
-const EXTRA_EXCLUSION_PATTERNS: Array<{ pattern: RegExp; label: string }> = [
-  { pattern: /\bonion(s)?\b/i, label: "onions / onion powder" },
-  { pattern: /\bshallot(s)?\b/i, label: "shallots (onion family)" },
-  { pattern: /\bgreen\s+(bell\s+)?pepper(s)?\b/i, label: "green peppers" },
-  { pattern: /\bscallion(s)?\b/i, label: "scallions" },
-  { pattern: /\bchive(s)?\b/i, label: "chives" },
-  { pattern: /\brosemary\b/i, label: "rosemary" },
-  { pattern: /\bclove(s)?\b(?!\s*(?:of\s+)?garlic)/i, label: "cloves" },
-  { pattern: /\b(allspice|nutmeg|cardamom|star anise|potpourri)\b/i, label: "potpourri-style spice" },
-  { pattern: /\bfrench\s+onion\b/i, label: "onion mix" },
-];
-
-const RAW_COOKED_ONLY_HINTS = [
-  /\braw\b/i,
-  /\bfresh\s+diced\s+tomato/i,
-  /\buncooked\b/i,
-  /\bslice[sd]?\s+fresh\s+tomato/i,
-  /\bgarnish\s+with\s+(fresh\s+)?(tomato|garlic)/i,
-  /\btop\s+with\s+(fresh\s+|diced\s+|raw\s+)?tomato/i,
-  /\braw\s+garlic\b/i,
-  /\bminced\s+garlic\s+(?:on\s+top|as\s+garnish|after\s+cooking)/i,
+const RAW_USE_VERBS = [
+  "raw",
+  "uncooked",
+  "fresh\\s+diced",
+  "fresh\\s+sliced",
+  "fresh\\s+chopped",
+  "fresh\\s+minced",
+  "garnish\\s+with",
+  "top\\s+with",
+  "serve\\s+with\\s+fresh",
+  "sprinkle\\s+raw",
 ];
 
 function escapeRegex(value: string): string {
@@ -43,6 +34,20 @@ function normalizeTextForExclusion(text: string): string {
     .join("\n");
 }
 
+function buildCookedOnlyRegexes(term: string): RegExp[] {
+  const base = term.trim().toLowerCase();
+  if (!base) return [];
+  const variants = new Set([base]);
+  if (base.endsWith("es")) variants.add(base.slice(0, -2));
+  if (base.endsWith("s")) variants.add(base.slice(0, -1));
+  const itemPattern = Array.from(variants).map(escapeRegex).join("|");
+  const verbPattern = RAW_USE_VERBS.join("|");
+  return [
+    new RegExp(`\\b(${verbPattern})\\s+(?:[\\w-]+\\s+){0,2}(?:${itemPattern})\\b`, "i"),
+    new RegExp(`\\b(?:${itemPattern})\\b[^.\\n]{0,35}\\b(raw|uncooked|as\\s+garnish|after\\s+cooking|on\\s+top)\\b`, "i"),
+  ];
+}
+
 export function validateMealAgainstProfile(
   meal: PlannedMeal,
   profile: KitchenProfile
@@ -55,34 +60,24 @@ export function validateMealAgainstProfile(
     ...meal.ingredients.map((i) => `${i.amount} ${i.name} ${i.sparkyNote || ""}`),
     ...meal.steps,
   ];
-  const combinedRaw = chunks.join("\n");
-  const combinedCleaned = normalizeTextForExclusion(combinedRaw);
+  const combinedCleaned = normalizeTextForExclusion(chunks.join("\n"));
 
-  for (const term of profile.hardExclusions) {
-    const trimmed = term.trim();
-    if (!trimmed || trimmed.toLowerCase().includes("potpourri")) continue;
+  const variants = getExpandedExclusionVariants(profile.hardExclusions);
+  for (const variant of variants) {
+    const trimmed = variant.trim();
+    if (!trimmed) continue;
     const rx = new RegExp(`\\b${escapeRegex(trimmed)}\\b`, "i");
     if (rx.test(combinedCleaned)) {
-      violations.add(`Contains banned ingredient "${trimmed}"`);
+      violations.add(`Contains excluded ingredient "${trimmed}"`);
     }
   }
 
-  for (const { pattern, label } of EXTRA_EXCLUSION_PATTERNS) {
-    if (pattern.test(combinedCleaned)) {
-      violations.add(`Matches excluded "${label}"`);
-    }
-  }
-
-  // Check cooked-only rules (garlic, tomatoes must not be used raw / uncooked)
-  const cookedLower = profile.cookedOnly.map((c) => c.toLowerCase().trim());
-  if (cookedLower.some((c) => c.includes("tomato") || c.includes("garlic"))) {
+  for (const cookedItem of profile.cookedOnly) {
+    const patterns = buildCookedOnlyRegexes(cookedItem);
+    if (patterns.length === 0) continue;
     for (const line of chunks) {
-      const hasTarget = /\b(tomato|tomatoes|garlic)\b/i.test(line);
-      if (!hasTarget) continue;
-      for (const rawHint of RAW_COOKED_ONLY_HINTS) {
-        if (rawHint.test(line)) {
-          violations.add(`Possible raw use of cooked-only item in: "${line.slice(0, 80)}"`);
-        }
+      if (patterns.some((rx) => rx.test(line))) {
+        violations.add(`Possible raw use of cooked-only "${cookedItem}" in: "${line.slice(0, 80)}"`);
       }
     }
   }

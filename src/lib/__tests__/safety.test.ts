@@ -37,20 +37,34 @@ describe("validateMealAgainstProfile", () => {
     expect(res.violations).toEqual([]);
   });
 
-  it("rejects onions, onion powder, green peppers, scallions, chives, rosemary, and spice cloves", () => {
+  it("rejects canonical exclusions and hidden variants (onion powder, green pepper, herbes de provence, ground cloves, allspice, nutmeg)", () => {
     const bad = makeMeal({
       ingredients: [
-        { name: "yellow onion, diced", amount: "1", category: "Produce", haveOnHand: false },
-        { name: "green bell pepper", amount: "1", category: "Produce", haveOnHand: false },
-        { name: "fresh rosemary", amount: "1 tbsp", category: "Produce", haveOnHand: false },
+        { name: "onion powder", amount: "1 tsp", category: "Spices & Condiments", haveOnHand: false },
+        { name: "green pepper", amount: "1", category: "Produce", haveOnHand: false },
+        { name: "herbes de provence", amount: "1 tbsp", category: "Spices & Condiments", haveOnHand: false },
         { name: "ground cloves", amount: "1/4 tsp", category: "Spices & Condiments", haveOnHand: false },
-        { name: "sliced scallions", amount: "2 tbsp", category: "Produce", haveOnHand: false },
-        { name: "dried chives", amount: "1 tsp", category: "Spices & Condiments", haveOnHand: false },
+        { name: "green onions", amount: "2 tbsp", category: "Produce", haveOnHand: false },
+        { name: "allspice", amount: "1/4 tsp", category: "Spices & Condiments", haveOnHand: false },
+        { name: "nutmeg", amount: "1/4 tsp", category: "Spices & Condiments", haveOnHand: false },
       ],
     });
     const res = validateMealAgainstProfile(bad, DEFAULT_KITCHEN_PROFILE);
     expect(res.ok).toBe(false);
-    expect(res.violations.length).toBeGreaterThanOrEqual(5);
+    expect(res.violations.length).toBeGreaterThanOrEqual(7);
+  });
+
+  it("allows an ingredient when removed from profile.hardExclusions (no hardcoded leaks)", () => {
+    const relaxedProfile = {
+      ...DEFAULT_KITCHEN_PROFILE,
+      hardExclusions: DEFAULT_KITCHEN_PROFILE.hardExclusions.filter((x) => x !== "rosemary"),
+    };
+    const rosemaryMeal = makeMeal({
+      ingredients: [
+        { name: "fresh rosemary", amount: "1 tsp", category: "Produce", haveOnHand: false },
+      ],
+    });
+    expect(validateMealAgainstProfile(rosemaryMeal, relaxedProfile).ok).toBe(true);
   });
 
   it("rejects raw tomatoes or raw garlic garnish", () => {

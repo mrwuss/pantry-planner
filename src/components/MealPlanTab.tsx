@@ -76,7 +76,7 @@ export function MealPlanTab({
               <div>
                 <h2 className="text-base font-bold text-stone-900">Slow-Cooker Week</h2>
                 <p className="text-xs text-stone-500">
-                  {profile.defaultServings} servings · No onions, green peppers, scallions, chives, rosemary, cloves
+                  {profile.defaultServings} servings · Slow-cooker only · {profile.hardExclusions.length} exclusions · {profile.cookedOnly.length} cooked-only
                 </p>
               </div>
               <select
