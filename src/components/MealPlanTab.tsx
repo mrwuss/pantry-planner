@@ -17,7 +17,7 @@ interface MealPlanTabProps {
   mealPlan: MealPlanData;
   isConfigured: boolean;
   busy: boolean;
-  onGenerateWeek: (nights: number, extraRequest: string) => Promise<void>;
+  onGenerateWeek: (nights: number, extraRequest: string, style: KitchenProfile["cookingStyle"]) => Promise<void>;
   onSwapMeal: (mealId: string, note: string) => Promise<void>;
   onToggleThawed: (mealId: string) => void;
   onMarkCooked: (mealId: string) => void;
@@ -38,6 +38,8 @@ export function MealPlanTab({
   onAddFavoriteToWeek,
 }: MealPlanTabProps) {
   const [nights, setNights] = useState(profile.defaultNightsPerWeek || 5);
+  const [choice, setChoice] = useState<KitchenProfile["cookingStyle"]>();
+  const style = choice ?? mealPlan.cookingStyle ?? "any";
   const [extraRequest, setExtraRequest] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [swapTargetId, setSwapTargetId] = useState<string | null>(null);
@@ -74,9 +76,9 @@ export function MealPlanTab({
           <section className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-black/5">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-base font-bold text-stone-900">Slow-Cooker Week</h2>
+                <h2 className="text-base font-bold text-stone-900">Plan dinners</h2>
                 <p className="text-xs text-stone-500">
-                  {profile.defaultServings} servings · Slow-cooker only · {profile.hardExclusions.length} exclusions · {profile.cookedOnly.length} cooked-only
+                  {profile.defaultServings} servings · {profile.hardExclusions.length} exclusions · {profile.cookedOnly.length} cooked-only
                 </p>
               </div>
               <select
@@ -93,6 +95,16 @@ export function MealPlanTab({
               </select>
             </div>
 
+            <label className="mt-3 block text-sm font-semibold text-stone-700">
+              Cooking preference for the new plan
+              <select value={style} disabled={busy}
+                onChange={(e) => setChoice(e.target.value as KitchenProfile["cookingStyle"])}
+                className="mt-1 block w-full rounded-xl border border-stone-300 bg-stone-50 px-3 py-3">
+                <option value="any">Any method</option>
+                <option value="prefer-slow-cooker">Prefer Crock-Pot</option>
+                <option value="slow-cooker-only">Crock-Pot only</option>
+              </select>
+            </label>
             <div className="mt-3 flex gap-2">
               <input
                 type="text"
@@ -104,7 +116,7 @@ export function MealPlanTab({
               <button
                 type="button"
                 disabled={busy || !isConfigured}
-                onClick={() => onGenerateWeek(nights, extraRequest)}
+                onClick={() => onGenerateWeek(nights, extraRequest, style)}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-[#1b4332] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
               >
                 <Sparkles className="h-4 w-4" />
@@ -151,7 +163,7 @@ export function MealPlanTab({
               <Utensils className="mx-auto mb-2 h-7 w-7 text-stone-400" />
               <p className="font-semibold text-stone-800">No dinners planned for this week yet</p>
               <p className="mt-1">
-                Scan your freezers and pantry first, or tap <strong>Generate</strong> above to build a slow-cooker week.
+                Scan your freezers and pantry first, or tap <strong>Generate</strong> above to build your meal plan.
               </p>
             </div>
           ) : (
@@ -194,7 +206,7 @@ export function MealPlanTab({
                         <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-stone-500">
                           <span className="inline-flex items-center gap-1">
                             <Clock className="h-3.5 w-3.5" />
-                            {meal.cookTimeLow}
+                            {meal.cookingMethod || "Slow cooker"} · {meal.cookTimeLow}
                           </span>
                           <span>{meal.servings} servings</span>
                           <span>{buyCount === 0 ? "All on hand" : `${buyCount} to buy`}</span>
@@ -225,11 +237,9 @@ export function MealPlanTab({
 
                     {isExpanded && (
                       <div className="mt-3 border-t border-stone-100 pt-3 text-sm">
-                        {meal.cookTimeHigh && (
-                          <p className="mb-2 text-xs text-stone-500">
-                            Slow-cooker times: {meal.cookTimeLow} · {meal.cookTimeHigh} · ~{meal.prepMinutes} min prep
-                          </p>
-                        )}
+                        <p className="mb-2 text-xs text-stone-500">
+                          {meal.cookTimeLow}{meal.cookTimeHigh && " · " + meal.cookTimeHigh} · {meal.prepMinutes} min prep
+                        </p>
                         <h4 className="font-semibold text-stone-800">Ingredients</h4>
                         <ul className="mt-1.5 space-y-1">
                           {meal.ingredients.map((ing, idx) => (
@@ -330,7 +340,7 @@ export function MealPlanTab({
                     <div className="min-w-0">
                       <p className="font-semibold text-stone-900">{fav.title}</p>
                       <p className="text-xs text-stone-500">
-                        {fav.proteinCut} · {fav.cookTimeLow}
+                        {fav.cookingMethod || "Slow cooker"} · {fav.proteinCut} · {fav.cookTimeLow}
                       </p>
                     </div>
                     <button

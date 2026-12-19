@@ -24,6 +24,7 @@ import { generateWeeklyMealPlan, swapSingleMeal } from "./lib/gemini";
 import {
   DATA_PATHS,
   mergeById,
+  mergePantry,
   RemoteShas,
   syncAllFromGitHub,
   writeJsonFile,
@@ -208,9 +209,12 @@ export default function App() {
     setSyncState("synced");
   }
 
-  async function persistPantry(next: PantryData, msg = "chore(pantry): update inventory") {
-    setPantry(next);
-    if (!settings.githubToken.trim()) return;
+  async function persistPantry(next: PantryData, msg = "chore(pantry): update inventory", waitForSave = false) {
+    if (!waitForSave) setPantry(next);
+    if (!settings.githubToken.trim()) {
+      if (waitForSave) setPantry(next);
+      return true;
+    }
     setSyncState("syncing");
     try {
       const res = await writeJsonFile(
@@ -219,11 +223,7 @@ export default function App() {
         next,
         shas.pantry,
         msg,
-        (remote, local) => ({
-          items: mergeById(remote.items, local.items),
-          verifiedBlends: { ...remote.verifiedBlends, ...local.verifiedBlends },
-          updatedAt: new Date().toISOString(),
-        })
+        mergePantry
       );
       setPantry(res.data);
       setShas((s) => ({ ...s, pantry: res.sha }));
@@ -231,7 +231,9 @@ export default function App() {
     } catch (err) {
       setSyncState("error");
       setBannerError(err instanceof Error ? err.message : "Pantry sync failed.");
+      return false;
     }
+    return true;
   }
 
   async function persistMealPlan(next: MealPlanData, msg = "chore(meals): update meal plan") {
@@ -290,7 +292,7 @@ export default function App() {
     const nextBlends = { ...pantry.verifiedBlends };
 
     for (const item of draft.identified) {
-      if (item.safetyStatus === "safe" || item.safetyStatus === "banned") {
+      if (item.verifiedByUser && (item.safetyStatus === "safe" || item.safetyStatus === "banned")) {
         nextBlends[normalizeBlendKey(item.name)] = {
           status: item.safetyStatus,
           note: item.safetyReason,
@@ -345,25 +347,27 @@ export default function App() {
         quantity: obs.quantity,
         unit: obs.unit,
         level: obs.level,
-        safetyStatus: "safe",
+        safetyStatus: "needs-check",
         updatedAt: now,
       });
     }
 
-    await persistPantry(
-      { items: nextItems, verifiedBlends: nextBlends, updatedAt: now },
-      `feat(pantry): scan ${draft.zone}`
+    const saved = await persistPantry(
+      { ...pantry, items: nextItems, verifiedBlends: nextBlends, updatedAt: now },
+      `feat(pantry): scan ${draft.zone}`,
+      true
     );
+    if (!saved) throw new Error("Scan not saved. Keep this tab open and retry when connected.");
     setActiveTab("pantry");
   }
 
-  async function handleGenerateWeek(nights: number, extraRequest: string) {
+  async function handleGenerateWeek(nights: number, extraRequest: string, cookingStyle: KitchenProfile["cookingStyle"]) {
     setBusyMealAction(true);
     setBannerError("");
     try {
       const meals = await generateWeeklyMealPlan(
         settings,
-        profile,
+        { ...profile, cookingStyle },
         pantry,
         mealPlan.recentHistory,
         nights,
@@ -371,11 +375,12 @@ export default function App() {
       );
       const nextPlan: MealPlanData = {
         ...mealPlan,
+        cookingStyle,
         weekOf: getMondayOfWeekIso(),
         meals,
         updatedAt: new Date().toISOString(),
       };
-      await persistMealPlan(nextPlan, "feat(meals): generate slow-cooker week");
+      await persistMealPlan(nextPlan, "feat(meals): generate weekly plan");
       const nextGrocery = buildGroceryListFromPlan(nextPlan, pantry, groceryList);
       await persistGroceryList(nextGrocery, "feat(grocery): sync Friday pickup list");
     } catch (err) {
@@ -389,7 +394,7 @@ export default function App() {
     setBusyMealAction(true);
     setBannerError("");
     try {
-      const replacement = await swapSingleMeal(settings, profile, pantry, mealPlan, mealId, note);
+      const replacement = await swapSingleMeal(settings, { ...profile, cookingStyle: mealPlan.cookingStyle ?? "any" }, pantry, mealPlan, mealId, note);
       const nextPlan: MealPlanData = {
         ...mealPlan,
         meals: mealPlan.meals.map((m) => (m.id === mealId ? replacement : m)),
@@ -494,10 +499,12 @@ export default function App() {
       }
     }
 
-    await persistPantry(
+    const restocked = await persistPantry(
       { ...pantry, items: nextItems, updatedAt: now },
-      "feat(pantry): restock from Friday pickup"
+      "feat(pantry): restock from Friday pickup",
+      true
     );
+    if (!restocked) return;
     await persistGroceryList(
       {
         ...groceryList,
@@ -522,7 +529,7 @@ export default function App() {
         <div className="mx-auto flex max-w-xl items-center justify-between">
           <div>
             <h1 className="text-lg font-extrabold tracking-tight">Pantry Planner</h1>
-            <p className="text-[11px] text-emerald-100/80">Slow-Cooker · 4 Servings · Friday Pickup</p>
+            <p className="text-[11px] text-emerald-100/80">{profile.defaultServings} Servings · Friday Pickup</p>
           </div>
           <button
             type="button"
@@ -629,6 +636,7 @@ export default function App() {
                 };
               }
               void persistPantry({
+                ...pantry,
                 items: pantry.items.map((it) => (it.id === updated.id ? updated : it)),
                 verifiedBlends: nextBlends,
                 updatedAt: now,
@@ -650,6 +658,7 @@ export default function App() {
             onDeleteItem={(id) => {
               void persistPantry({
                 ...pantry,
+                deletedAt: { ...pantry.deletedAt, [id]: new Date().toISOString() },
                 items: pantry.items.filter((it) => it.id !== id),
                 updatedAt: new Date().toISOString(),
               });

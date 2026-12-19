@@ -30,7 +30,7 @@ export type SafetyStatus = "safe" | "banned" | "needs-check";
 export interface KitchenProfile {
   hardExclusions: string[];
   cookedOnly: string[];
-  cookingStyle: "slow-cooker-only";
+  cookingStyle: "any" | "prefer-slow-cooker" | "slow-cooker-only";
   defaultServings: number;
   defaultNightsPerWeek: number;
   preferFreezerMeat: boolean;
@@ -66,6 +66,7 @@ export interface VerifiedBlendEntry {
 
 export interface PantryData {
   items: PantryItem[];
+  deletedAt?: Record<string, string>;
   verifiedBlends: Record<string, VerifiedBlendEntry>;
   updatedAt: string;
 }
@@ -89,6 +90,7 @@ export interface PlannedMeal {
   thawed?: boolean;
   thawReminder?: string;
   servings: number;
+  cookingMethod?: string;
   cookTimeLow: string;
   cookTimeHigh?: string;
   prepMinutes: number;
@@ -107,6 +109,7 @@ export interface MealHistoryEntry {
 }
 
 export interface MealPlanData {
+  cookingStyle?: KitchenProfile["cookingStyle"];
   weekOf: string;
   meals: PlannedMeal[];
   recentHistory: MealHistoryEntry[];
@@ -152,6 +155,7 @@ export interface ScanIdentifiedDraft {
   isFreezerMeat: boolean;
   confidence: "high" | "medium" | "low";
   safetyStatus: SafetyStatus;
+  verifiedByUser?: boolean;
   safetyReason: string;
   matchedExistingId?: string;
   notes?: string;

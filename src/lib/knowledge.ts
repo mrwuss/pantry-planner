@@ -161,13 +161,15 @@ export function formatKitchenKnowledgeForLlm(
     .filter(Boolean)
     .map(
       (item) =>
-        `  * ${item}: Permitted ONLY when fully cooked inside the slow cooker. Never use raw, uncooked, or as a fresh topping/garnish.`
+        `  * ${item}: Permitted ONLY when fully cooked before serving. Never use raw, uncooked, or as a fresh topping/garnish.`
     );
 
   const methodLine =
     profile.cookingStyle === "slow-cooker-only"
       ? "Strictly slow-cooker / Crock-Pot recipes only (no oven, grill, or skillet-only dinners)."
-      : profile.cookingStyle;
+      : profile.cookingStyle === "prefer-slow-cooker"
+        ? "Prefer Crock-Pot recipes, but allow other methods when better suited."
+        : "Any cooking method is welcome. Choose a suitable method for each dish.";
 
   const lines = [
     "HOUSEHOLD KITCHEN KNOWLEDGE (AUTHORITATIVE RULES):",

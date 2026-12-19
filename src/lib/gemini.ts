@@ -163,7 +163,7 @@ ${JSON.stringify(existingInZone)}
 
 Instructions:
 1. Extract every clearly identifiable food, spice, condiment, or meat package across all attached photos (deduplicating across angles).
-2. For deep freezer photos, identify the meat cut (e.g. "Ground Beef", "Ground Pork (not sausage)", "Beef Chuck Roast", "Pork Ribs", "Beef Brisket"), count visible packages as quantity, set unit="pack", estimate packageSize (e.g. "~1 lb", "~3 lb"), and set isFreezerMeat=true.
+2. For deep freezer photos, identify the meat cut (e.g. "Ground Beef", "Ground Pork (not sausage)", "Beef Chuck Roast", "Pork Ribs", "Beef Brisket"), count visible packages as quantity, set unit="pack", estimate packageSize (e.g. "~1 lb", "~3 lb"), and set isFreezerMeat=true only for meat. Frozen vegetables and other non-meats must be false.
 3. For spice blends, rubs, marinades, sauces, broths, or mixes where onion powder, rosemary, or cloves might be hidden in ingredients, set needsSafetyCheck=true and explain briefly in safetyReason.
 4. Put partially hidden, backward-facing, or unreadable containers in "obscured" instead of guessing with false confidence.
 5. Put obvious non-food items (Ziploc boxes, foil, toothpicks, paper towels) in "ignoredNonFood".
@@ -233,7 +233,7 @@ Return strict JSON with this exact shape:
       unit: item.unit || (item.isFreezerMeat ? "pack" : "item"),
       packageSize: item.packageSize || "",
       level: coerceLevel(item.level),
-      isFreezerMeat: Boolean(item.isFreezerMeat || zone.toLowerCase().includes("freezer")),
+      isFreezerMeat: item.isFreezerMeat === true,
       confidence: item.confidence || "medium",
       safetyStatus,
       safetyReason,
@@ -270,6 +270,7 @@ interface GeminiMealPlanResponse {
     needsThaw: boolean;
     thawReminder?: string;
     servings: number;
+    cookingMethod: string;
     cookTimeLow: string;
     cookTimeHigh?: string;
     prepMinutes: number;
@@ -294,7 +295,7 @@ function buildMealPrompt(
   extraRequest?: string
 ): string {
   const usablePantry = pantry.items
-    .filter((i) => i.level !== "out" && i.quantity > 0 && i.safetyStatus !== "banned")
+    .filter((i) => i.level !== "out" && i.quantity > 0 && i.safetyStatus !== "banned" && i.safetyStatus !== "needs-check")
     .map((i) => ({
       id: i.id,
       name: i.name,
@@ -314,7 +315,7 @@ function buildMealPrompt(
 ${formatKitchenKnowledgeForLlm(profile, "plan")}
 
 PLANNING & PANTRY MATCHING RULES:
-1. Every dinner must strictly follow the Household Kitchen Knowledge rules above (zero excluded ingredients or hidden derivatives, cooked-only items strictly cooked inside the slow cooker).
+1. Every dinner must strictly follow the Household Kitchen Knowledge rules above (zero excluded ingredients or hidden derivatives, cooked-only items fully cooked before serving).
 2. Freezer Thaw Tracking: Set needsThaw=true and provide a clear thawReminder (e.g., "Move from Freezer 1 to fridge the night before") whenever meat is pulled from a freezer zone.
 3. Pantry Matching:
    - Check the pantry inventory below. When an ingredient is already on hand in enough quantity, set haveOnHand=true and include its exact fromPantryItemId.
@@ -331,14 +332,15 @@ Return strict JSON:
   "meals": [
     {
       "dayLabel": "Monday",
-      "title": "Slow Cooker ...",
+      "title": "Name of dish",
+      "cookingMethod": "Use exactly Slow cooker for Crock-Pot meals, otherwise name the actual method",
       "proteinCut": "Beef Chuck Roast",
       "freezerZone": "Freezer 1",
       "needsThaw": true,
       "thawReminder": "Move roast to fridge Sunday night",
       "servings": ${profile.defaultServings},
-      "cookTimeLow": "8 hrs on Low",
-      "cookTimeHigh": "4-5 hrs on High",
+      "cookTimeLow": "Cooking duration, including Low setting only for slow cookers",
+      "cookTimeHigh": "High duration for slow cookers only, otherwise empty string",
       "prepMinutes": 15,
       "summary": "Short appetizing 1-sentence description.",
       "ingredients": [
@@ -357,6 +359,10 @@ Return strict JSON:
 }`;
 }
 
+function isSlowCooker(method?: string) {
+  return /^(slow[ -]?cooker|crock[ -]?pot)$/i.test(method?.trim() ?? "");
+}
+
 function hydrateMeals(
   rawMeals: GeminiMealPlanResponse["meals"],
   defaultServings: number
@@ -371,8 +377,9 @@ function hydrateMeals(
     thawed: false,
     thawReminder: m.thawReminder || (m.needsThaw ? "Move from freezer to fridge the night before" : undefined),
     servings: Number(m.servings) || defaultServings,
-    cookTimeLow: m.cookTimeLow || "7-8 hrs on Low",
-    cookTimeHigh: m.cookTimeHigh || undefined,
+    cookingMethod: m.cookingMethod?.trim() || "Method unspecified",
+    cookTimeLow: m.cookTimeLow || "Time unspecified",
+    cookTimeHigh: isSlowCooker(m.cookingMethod) ? m.cookTimeHigh || undefined : undefined,
     prepMinutes: Number(m.prepMinutes) || 15,
     summary: m.summary || "",
     ingredients: (m.ingredients || []).map((ing) => ({
@@ -393,8 +400,15 @@ async function guardAndRepairMeals(
   meals: PlannedMeal[],
   profile: KitchenProfile
 ): Promise<PlannedMeal[]> {
+  function checkMeal(meal: PlannedMeal) {
+    const { violations } = validateMealAgainstProfile(meal, profile);
+    if (profile.cookingStyle === "slow-cooker-only" && !isSlowCooker(meal.cookingMethod)) {
+      violations.push("Use the Slow cooker method only and label it Slow cooker.");
+    }
+    return { ok: violations.length === 0, violations };
+  }
   const flagged = meals
-    .map((meal) => ({ meal, check: validateMealAgainstProfile(meal, profile) }))
+    .map((meal) => ({ meal, check: checkMeal(meal) }))
     .filter((entry) => !entry.check.ok);
 
   if (flagged.length === 0) return meals;
@@ -406,7 +420,7 @@ ${flagged
 
 ${formatKitchenKnowledgeForLlm(profile, "plan")}
 
-Rewrite ONLY the flagged recipes so they have ZERO excluded ingredients (including hidden forms) and ZERO raw uses of cooked-only ingredients while remaining strictly ${profile.cookingStyle} ${profile.defaultServings}-serving meals. Keep the non-flagged recipes intact. Return the complete JSON object {"meals": [...]} with all ${meals.length} meals in the same schema.`;
+Rewrite ONLY the flagged recipes so they have ZERO excluded ingredients (including hidden forms) and ZERO raw uses of cooked-only ingredients while following the cooking preference and serving ${profile.defaultServings}. Keep the non-flagged recipes intact. Return the complete JSON object {"meals": [...]} with all ${meals.length} meals in the same schema.`;
 
   const repaired = await callGeminiJson<GeminiMealPlanResponse>(
     settings,
@@ -417,7 +431,11 @@ Rewrite ONLY the flagged recipes so they have ZERO excluded ingredients (includi
     ],
     0.2
   );
-  return hydrateMeals(repaired.meals || [], profile.defaultServings);
+  const result = hydrateMeals(repaired.meals || [], profile.defaultServings);
+  if (result.length !== meals.length || result.some((meal) => !checkMeal(meal).ok)) {
+    throw new Error("Recipes still conflict with your kitchen rules or cooking method. Please try again.");
+  }
+  return result;
 }
 
 export async function generateWeeklyMealPlan(
@@ -431,6 +449,7 @@ export async function generateWeeklyMealPlan(
   const prompt = buildMealPrompt(profile, pantry, recentHistory, nights, extraRequest);
   const raw = await callGeminiJson<GeminiMealPlanResponse>(settings, [{ text: prompt }], 0.5);
   const meals = hydrateMeals(raw.meals || [], profile.defaultServings);
+  if (meals.length !== nights) throw new Error("Incomplete meal plan. Please try again.");
   return guardAndRepairMeals(settings, meals, profile);
 }
 

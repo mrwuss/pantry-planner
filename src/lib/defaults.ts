@@ -51,7 +51,7 @@ export const DEFAULT_KITCHEN_PROFILE: KitchenProfile = {
     "lavender",
   ],
   cookedOnly: ["garlic", "tomatoes"],
-  cookingStyle: "slow-cooker-only",
+  cookingStyle: "any",
   defaultServings: 4,
   defaultNightsPerWeek: 5,
   preferFreezerMeat: true,

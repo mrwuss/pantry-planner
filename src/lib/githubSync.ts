@@ -71,6 +71,27 @@ export function mergeById<T extends { id: string; updatedAt: string }>(
   return Array.from(map.values());
 }
 
+export function mergePantry(remote: PantryData, local: PantryData): PantryData {
+  const deletedAt = { ...remote.deletedAt };
+  for (const [id, time] of Object.entries(local.deletedAt ?? {})) {
+    if (!deletedAt[id] || time > deletedAt[id]) deletedAt[id] = time;
+  }
+  const verifiedBlends = { ...remote.verifiedBlends };
+  for (const [key, entry] of Object.entries(local.verifiedBlends)) {
+    if (!verifiedBlends[key] || entry.checkedAt > verifiedBlends[key].checkedAt) {
+      verifiedBlends[key] = entry;
+    }
+  }
+  return {
+    items: mergeById(remote.items, local.items).filter(
+      (item) => !deletedAt[item.id] || item.updatedAt > deletedAt[item.id]
+    ),
+    deletedAt,
+    verifiedBlends,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
 function buildHeaders(token: string): HeadersInit {
   return {
     Authorization: `Bearer ${token}`,

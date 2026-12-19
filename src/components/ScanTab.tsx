@@ -324,6 +324,7 @@ export function ScanTab({
                             type="button"
                             onClick={() =>
                               updateIdentified(item.tempId, {
+                                verifiedByUser: true,
                                 safetyStatus: "safe",
                                 include: true,
                                 safetyReason: "Marked safe (no banned spices)",
@@ -338,6 +339,7 @@ export function ScanTab({
                             type="button"
                             onClick={() =>
                               updateIdentified(item.tempId, {
+                                verifiedByUser: true,
                                 safetyStatus: "banned",
                                 include: false,
                                 safetyReason: "Contains banned spice/onion",
